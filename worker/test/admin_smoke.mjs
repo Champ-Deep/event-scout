@@ -17,6 +17,9 @@ const u = (p) => `${p}${p.includes("?") ? "&" : "?"}user_id=${uid}`;
 ok("admin session", me.is_admin === true);
 let r = await j("POST", u("/admin/reindex"));
 ok("reindex embeddings", r.s === 200 && r.d.indexed >= 270, `${r.d.indexed}`);
+// Guard: caller as secondary is refused before any write (primary is bogus so an unfixed build 404s, never deletes).
+r = await j("POST", u("/admin/users/merge"), { primary_user_id: "no-such-user", secondary_user_id: uid });
+ok("merge refuses acting admin as secondary", r.s === 400, `${r.s}`);
 r = await j("GET", u("/admin/users"));
 ok("admin users", r.s === 200 && JSON.stringify(r.d).length > 100, `${r.s} ${(r.d.users || r.d.data || []).length} users`);
 r = await j("GET", u("/admin/contacts?limit=500"));

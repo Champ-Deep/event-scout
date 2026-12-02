@@ -224,6 +224,8 @@ async function mergeUsers(ctx: Ctx) {
   const primaryId = reqStr(b, "primary_user_id");
   const secondaryId = reqStr(b, "secondary_user_id");
   if (primaryId === secondaryId) throw new HttpError(400, "Cannot merge a user with themselves");
+  // The secondary is deleted, so the acting admin can never be it (would end their own session and access).
+  if (secondaryId === ctx.user.id) throw new HttpError(400, "You cannot merge your own account away; sign in as the surviving user instead");
   const primary = await first<any>(ctx.env, "SELECT * FROM users WHERE id = ?", primaryId);
   if (!primary) throw new HttpError(404, "Primary user not found");
   const secondary = await first<any>(ctx.env, "SELECT * FROM users WHERE id = ?", secondaryId);
@@ -235,6 +237,8 @@ async function mergeUsers(ctx: Ctx) {
     ctx.env.DB.prepare("UPDATE contact_pipelines SET user_id = ? WHERE user_id = ?").bind(primaryId, secondaryId),
     // FAISS rebuild in app.py; here the rows are re-keyed, search filters on user_id.
     ctx.env.DB.prepare("UPDATE contact_embeddings SET user_id = ? WHERE user_id = ?").bind(primaryId, secondaryId),
+    // Admin status carries to the survivor, so a merge can never drop the admin count (covers the last admin).
+    ctx.env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ? AND ? = 1").bind(primaryId, secondary.is_admin ? 1 : 0),
     ctx.env.DB.prepare("DELETE FROM user_profiles WHERE user_id = ?").bind(secondaryId),
     ctx.env.DB.prepare("DELETE FROM user_cards WHERE user_id = ?").bind(secondaryId),
     ctx.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(secondaryId),
